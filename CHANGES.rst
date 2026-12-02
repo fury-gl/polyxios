@@ -260,6 +260,16 @@ Bug fixes
   with a warning: a single point's vector, and the cells of a grid one cell thick
   along an axis - a plane's or a line's. No other ``read()`` output changes.
 
+Packaging
+~~~~~~~~~
+
+- Each GitHub Release attaches a CycloneDX SBOM,
+  ``polyxios-<version>.cdx.json``, listing polyxios and the dependency
+  versions a ``pip install`` of the release resolves. ``SECURITY.md``
+  says how to verify a release.
+- The repository is scored weekly by OpenSSF Scorecard, shown as a badge
+  in the README.
+
 .. _changes_0.5.1:
 
 0.5.1 (2026-10-15)
