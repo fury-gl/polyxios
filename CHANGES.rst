@@ -111,6 +111,10 @@ Behaviour changes
   ``CELL_DATA`` value lands on the cell it was written for. The vertex and
   cell indices of these files change: code that picks a point or a cell of
   one by position gets a different one than before.
+- Reading an OBJ file from a text handle such as ``io.StringIO`` ends a line
+  at a bare ``\r`` as well as ``\n``, as reading the same file from a path
+  does. A file with old Mac line endings read as a single line from an
+  ``io.StringIO`` before; it now reads as many.
 
 Bug fixes
 ~~~~~~~~~
@@ -259,6 +263,12 @@ Bug fixes
   VTK lays out with an axis of one point left out, which the old reader dropped
   with a warning: a single point's vector, and the cells of a grid one cell thick
   along an axis - a plane's or a line's. No other ``read()`` output changes.
+- Reading an OBJ file scans its bytes in a compiled ``_obj_parse`` module,
+  the way the legacy ``.vtk`` reader does: a 72 MB file reads in 0.35 s
+  instead of 5.2 s and a 336 MB one in 1.6 s instead of 20.9 s, at under
+  half the peak memory. Where the module is not built, the pure Python
+  parser reads the file about a third faster than before. Both raise the
+  same ``CodecError`` and warnings as the old reader.
 
 .. _changes_0.5.1:
 

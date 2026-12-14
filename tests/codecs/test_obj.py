@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import tempfile
 import warnings
 
@@ -13,8 +14,39 @@ from polyxios._element_types import (
     NODES_PER_ELEMENT,
 )
 from polyxios._types import PolyData
+from polyxios.codecs import _obj_parse_fallback
 from polyxios.codecs._obj import read, write
 from polyxios.exceptions import CodecError, LazyReadError
+
+try:
+    from polyxios.codecs import _obj_parse
+except ImportError:  # pragma: no cover - a pure-Python install
+    _obj_parse = None
+
+_IMPLS = [m for m in (_obj_parse, _obj_parse_fallback) if m is not None]
+_needs_compiled = pytest.mark.skipif(
+    _obj_parse is None, reason="compiled _obj_parse not built"
+)
+_FIELDS = (
+    "vertices",
+    "normals",
+    "texcoords",
+    "connectivity",
+    "offsets",
+    "corner_texcoords",
+    "corner_normals",
+    "events",
+    "dropped",
+)
+
+
+def _impl_id(impl: object) -> str:
+    return impl.__name__.rsplit(".", 1)[-1]  # type: ignore[attr-defined,no-any-return]
+
+
+def _parse(impl: object, text: str | bytes) -> dict[str, object]:
+    data = text.encode() if isinstance(text, str) else text
+    return dict(zip(_FIELDS, impl.parse_obj(data, "mesh.obj"), strict=True))  # type: ignore[attr-defined]
 
 
 def _synthetic_mesh() -> object:
@@ -699,3 +731,190 @@ def test_a_vertex_named_twice_in_one_face_splits(tmp_path) -> None:
     assert len(poly.vertices) == 4
     np.testing.assert_array_equal(poly.connectivity, [0, 1, 3])
     np.testing.assert_allclose(poly.vertices[3], poly.vertices[0])
+
+
+_RECORDS = """\
+# a comment
+mtllib scene.mtl
+o thing
+v 0 0 0
+v 1 0 0
+V 1 1 0
+v 0 1 0 0.5
+vt 0.25
+vt 0.5 0.75
+vt 1 1 9
+vn 0 0 1
+g top bottom
+usemtl red
+f 1/1/1/9 2/2/1 3/3/1
+F -4//1 -3 -2/-2/-1 4/3
+usemtl blue
+g
+f 1 2 3 4 1/1
+
+l 1 2
+P 3
+s off
+\tv 2 2 2
+"""
+
+
+@pytest.mark.parametrize("impl", _IMPLS, ids=_impl_id)
+def test_a_parser_reads_every_record_kind(impl) -> None:
+    parsed = _parse(impl, _RECORDS)
+
+    np.testing.assert_array_equal(
+        parsed["vertices"], [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [2, 2, 2]]
+    )
+    np.testing.assert_array_equal(parsed["normals"], [[0, 0, 1]])
+    np.testing.assert_array_equal(parsed["texcoords"], [[0.25, 0], [0.5, 0.75], [1, 1]])
+    np.testing.assert_array_equal(
+        parsed["connectivity"], [0, 1, 2, 0, 1, 2, 3, 0, 1, 2, 3, 0]
+    )
+    np.testing.assert_array_equal(parsed["offsets"], [0, 3, 7, 12])
+    np.testing.assert_array_equal(
+        parsed["corner_texcoords"], [0, 1, 2, -1, -1, 1, 2, -1, -1, -1, -1, 0]
+    )
+    np.testing.assert_array_equal(
+        parsed["corner_normals"], [0, 0, 0, 0, -1, 0, -1, -1, -1, -1, -1, -1]
+    )
+    assert parsed["events"] == [
+        (0, ["mtllib", "scene.mtl"]),
+        (0, ["o", "thing"]),
+        (0, ["g", "top", "bottom"]),
+        (0, ["usemtl", "red"]),
+        (2, ["usemtl", "blue"]),
+        (2, ["g"]),
+    ]
+    assert parsed["dropped"] == {"l": 1, "p": 1}
+    assert parsed["vertices"].dtype == np.float64
+    assert parsed["connectivity"].dtype == np.int64
+
+
+@pytest.mark.parametrize("impl", _IMPLS, ids=_impl_id)
+@pytest.mark.parametrize("newline", ["\n", "\r\n", "\r"], ids=["lf", "crlf", "cr"])
+def test_every_line_ending_ends_a_line(impl, newline) -> None:
+    text = newline.join(["v 0 0 0", "v 1 0 0", "v 0 1 0", "f 1 2 3", ""])
+
+    parsed = _parse(impl, text)
+
+    assert parsed["vertices"].shape == (3, 3)
+    np.testing.assert_array_equal(parsed["connectivity"], [0, 1, 2])
+
+
+@pytest.mark.parametrize("impl", _IMPLS, ids=_impl_id)
+def test_a_file_longer_than_the_first_buffer_reads_whole(impl) -> None:
+    rng = np.random.default_rng(7)
+    verts = np.round(rng.uniform(-10, 10, size=(5000, 3)), 3)
+    faces = rng.integers(0, 5000, size=(4000, 3))
+    text = "".join(f"v {x!r} {y!r} {z!r}\n" for x, y, z in verts.tolist())
+    text += "".join(f"f {a + 1} {b + 1} {c + 1}\n" for a, b, c in faces.tolist())
+
+    parsed = _parse(impl, text)
+
+    np.testing.assert_array_equal(parsed["vertices"], verts)
+    np.testing.assert_array_equal(parsed["connectivity"], faces.ravel())
+    np.testing.assert_array_equal(parsed["offsets"], 3 * np.arange(4001))
+
+
+_TRI = "v 0 0 0\nv 1 0 0\nv 0 1 0\n"
+_AGREE = {
+    "records": _RECORDS.encode(),
+    "underscored_number": b"v 1_0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n",
+    "plus_signed_index": (_TRI + "f +1 +2 +3\n").encode(),
+    "special_floats": b"v inf -inf nan\nv 1e999 1e-999 -0\nf 1 2 2\n",
+    "byte_order_mark": b"\xef\xbb\xbfv 9 9 9\n" + (_TRI + "f 1 2 3\n").encode(),
+    "no_break_space": (_TRI + "f 1\u00a02 3\n").encode(),
+    "invalid_utf8_in_a_name": _TRI.encode() + b"usemtl a\xffb\nf 1 2 3\n",
+    "corners_past_the_third_part": (
+        _TRI + "vt 0 0\nvn 0 0 1\nf 1/1/1/x 2 3\n"
+    ).encode(),
+    "empty_face": (_TRI + "f\nf 1 2 3\n").encode(),
+    "empty_file": b"",
+    "no_trailing_newline": (_TRI + "vt 0.5\nf 1/1 2/1 3/1").encode(),
+    "leading_zero_index": (_TRI + "f 0000000000000000001 2 3\n").encode(),
+}
+
+
+@_needs_compiled
+@pytest.mark.parametrize("name", _AGREE)
+def test_the_compiled_parser_agrees_with_the_fallback(name) -> None:
+    fast = _parse(_obj_parse, _AGREE[name])
+    slow = _parse(_obj_parse_fallback, _AGREE[name])
+
+    for field in _FIELDS:
+        if field in ("events", "dropped"):
+            assert fast[field] == slow[field], field
+        else:
+            np.testing.assert_array_equal(fast[field], slow[field], err_msg=field)
+            assert fast[field].dtype == slow[field].dtype, field
+            assert fast[field].shape == slow[field].shape, field
+
+
+@pytest.mark.parametrize("impl", _IMPLS, ids=_impl_id)
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("v 0 0 0\nf 1 2 3\n", r"line 2.*vertex index 2 names a record"),
+        ("v 0 0 0\nf 0 0 0\n", r"line 2.*vertex index 0 is not valid"),
+        ("v 0 0 0\nf 1 x 1\n", r"line 2.*vertex index 'x' is not a number"),
+        (
+            _TRI + "f 1 2 18446744073709551619\n",
+            r"line 4.*vertex index 18446744073709551619 names a record",
+        ),
+        ("v 0 0\n", r"line 1.*needs at least 3"),
+        ("vt 0.5 abc\n", r"line 1.*not a row of numbers"),
+    ],
+)
+def test_an_irregular_file_names_its_line(impl, text, message) -> None:
+    with pytest.raises(CodecError, match=message):
+        impl.parse_obj(text.encode(), "mesh.obj")
+
+
+def test_groups_and_materials_follow_the_faces_they_precede(tmp_path) -> None:
+    path = tmp_path / "groups.obj"
+    path.write_text(
+        _TRI
+        + "mtllib first.mtl\nmtllib lib two.mtl\no first\no second\n"
+        + "usemtl red\ng wall\nf 1 2 3\n"
+        + "g wall inlet\nf 1 2 3\n"
+        + "usemtl blue\nf 1 2 3\n"
+        + "g\nf 1 2 3\n"
+        + "g inlet inlet\nf 1 2 3\n"
+    )
+
+    poly = read(path)
+
+    assert sorted(poly.element_tags) == ["inlet", "wall"]
+    np.testing.assert_array_equal(poly.element_tags["wall"], [0, 1, 2])
+    np.testing.assert_array_equal(poly.element_tags["inlet"], [1, 2, 4, 4])
+    assert list(poly.element_attrs["material"]) == [
+        "red",
+        "red",
+        "blue",
+        "blue",
+        "blue",
+    ]
+    assert poly.global_attrs == {"mtl_file": "lib two.mtl", "object_name": "second"}
+
+
+@pytest.mark.parametrize("newline", ["\r\n", "\r"], ids=["crlf", "cr"])
+@pytest.mark.parametrize("handle", [io.BytesIO, io.StringIO], ids=["binary", "text"])
+def test_a_handle_reads_the_same_mesh_as_a_path(tmp_path, handle, newline) -> None:
+    text = (
+        _TRI + "vt 0 0\nvt 1 0\nvt 0 1\nvn 0 0 1\nf 1/1/1 2/2/1 3/3/1\nl 1 2\n"
+    ).replace("\n", newline)
+    path = tmp_path / "scene.obj"
+    path.write_bytes(text.encode())
+
+    with pytest.warns(UserWarning, match="dropped"):
+        expected = read(path)
+    with pytest.warns(UserWarning, match="dropped"):
+        poly = read(handle(text.encode() if handle is io.BytesIO else text))
+
+    np.testing.assert_array_equal(poly.vertices, expected.vertices)
+    np.testing.assert_array_equal(poly.connectivity, expected.connectivity)
+    np.testing.assert_array_equal(
+        poly.vertex_attrs["texcoords"], expected.vertex_attrs["texcoords"]
+    )
