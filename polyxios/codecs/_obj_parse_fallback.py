@@ -47,13 +47,13 @@ def parse_obj(
     texcoords
         ``(n, 2)`` float64.
     connectivity
-        0-based vertex index per face corner, int64.
+        0-based vertex index per face corner, int32.
     offsets
-        Start of each face in ``connectivity``, int64, ending at its length.
+        Start of each face in ``connectivity``, int32, ending at its length.
     corner_texcoords
-        ``vt`` index per corner, int64, -1 where the corner names none.
+        ``vt`` index per corner, int32, -1 where the corner names none.
     corner_normals
-        ``vn`` index per corner, int64, -1 where the corner names none.
+        ``vn`` index per corner, int32, -1 where the corner names none.
     events
         ``(faces before it, tokens)`` per ``g``, ``usemtl``, ``mtllib`` and
         ``o`` line.
@@ -125,10 +125,10 @@ def parse_obj(
         np.array(vertices, dtype=np.float64).reshape(-1, 3),
         np.array(normals, dtype=np.float64).reshape(-1, 3),
         np.array(texcoords, dtype=np.float64).reshape(-1, 2),
-        np.array(connectivity, dtype=np.int64),
-        np.array(offsets, dtype=np.int64),
-        np.array(corner_texcoords, dtype=np.int64),
-        np.array(corner_normals, dtype=np.int64),
+        np.array(connectivity, dtype=np.int32),
+        np.array(offsets, dtype=np.int32),
+        np.array(corner_texcoords, dtype=np.int32),
+        np.array(corner_normals, dtype=np.int32),
         events,
         dropped,
     )

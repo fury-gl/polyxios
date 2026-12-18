@@ -789,7 +789,8 @@ def test_a_parser_reads_every_record_kind(impl) -> None:
     ]
     assert parsed["dropped"] == {"l": 1, "p": 1}
     assert parsed["vertices"].dtype == np.float64
-    assert parsed["connectivity"].dtype == np.int64
+    for field in ("connectivity", "offsets", "corner_texcoords", "corner_normals"):
+        assert parsed[field].dtype == np.int32, field
 
 
 @pytest.mark.parametrize("impl", _IMPLS, ids=_impl_id)
@@ -834,6 +835,8 @@ _AGREE = {
     "empty_file": b"",
     "no_trailing_newline": (_TRI + "vt 0.5\nf 1/1 2/1 3/1").encode(),
     "leading_zero_index": (_TRI + "f 0000000000000000001 2 3\n").encode(),
+    "vertical_tab_and_form_feed": b"v 0\x0b0\x0c0\nv 1 0 0\nv 0 1 0\nf 1\x0b2\x0c3\n",
+    "file_separator": b"v 0\x1c0 0\nv 1 0 0\nv 0 1 0\nf 1 2\x1c3\n",
 }
 
 
@@ -899,8 +902,11 @@ def test_groups_and_materials_follow_the_faces_they_precede(tmp_path) -> None:
     assert poly.global_attrs == {"mtl_file": "lib two.mtl", "object_name": "second"}
 
 
-@pytest.mark.parametrize("newline", ["\r\n", "\r"], ids=["crlf", "cr"])
-@pytest.mark.parametrize("handle", [io.BytesIO, io.StringIO], ids=["binary", "text"])
+@pytest.mark.parametrize(
+    ("handle", "newline"),
+    [(io.BytesIO, "\r\n"), (io.BytesIO, "\r"), (io.StringIO, "\r\n")],
+    ids=["binary-crlf", "binary-cr", "text-crlf"],
+)
 def test_a_handle_reads_the_same_mesh_as_a_path(tmp_path, handle, newline) -> None:
     text = (
         _TRI + "vt 0 0\nvt 1 0\nvt 0 1\nvn 0 0 1\nf 1/1/1 2/2/1 3/3/1\nl 1 2\n"
@@ -918,3 +924,27 @@ def test_a_handle_reads_the_same_mesh_as_a_path(tmp_path, handle, newline) -> No
     np.testing.assert_array_equal(
         poly.vertex_attrs["texcoords"], expected.vertex_attrs["texcoords"]
     )
+
+
+def test_a_bare_return_does_not_end_a_line_in_a_text_handle() -> None:
+    text = "v 0 0 0\rv 1 0 0\rv 0 1 0\rf 1 2 3\r"
+
+    in_text = read(io.StringIO(text))
+    in_bytes = read(io.BytesIO(text.encode()))
+
+    assert (len(in_text.vertices), len(in_text.element_types)) == (1, 0)
+    assert (len(in_bytes.vertices), len(in_bytes.element_types)) == (3, 1)
+
+
+def test_splitting_seams_keeps_corners_apart_on_a_large_mesh(tmp_path) -> None:
+    n = 50_000
+    lines = [f"v {i} 0 0" for i in range(n)] + [f"vt {i} 0" for i in range(n)]
+    lines += [f"f {i}/{i} {i + 1}/{i + 1} {i + 2}/{i + 2}" for i in range(1, n - 1)]
+    lines.append("f 1/2 2/2 3/3")
+    path = tmp_path / "large.obj"
+    path.write_text("\n".join(lines) + "\n")
+
+    poly = read(path, split_seams=True)
+
+    assert len(poly.vertices) == n + 1
+    np.testing.assert_array_equal(poly.connectivity[-3:], [n, 1, 2])

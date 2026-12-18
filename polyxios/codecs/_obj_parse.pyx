@@ -47,22 +47,22 @@ cdef class _Doubles:
 
 cdef class _Ints:
     cdef array.array arr
-    cdef long long *data
+    cdef int *data
     cdef Py_ssize_t n, cap
 
     def __cinit__(self):
-        self.arr = array.array("q")
+        self.arr = array.array("i")
         self.cap = 4096
         array.resize(self.arr, self.cap)
-        self.data = self.arr.data.as_longlongs
+        self.data = self.arr.data.as_ints
         self.n = 0
 
     cdef inline int push(self, long long value) except -1:
         if self.n == self.cap:
             self.cap *= 2
             array.resize(self.arr, self.cap)
-            self.data = self.arr.data.as_longlongs
-        self.data[self.n] = value
+            self.data = self.arr.data.as_ints
+        self.data[self.n] = <int>value
         self.n += 1
         return 0
 
@@ -354,13 +354,13 @@ def parse_obj(bytes data, str source):
     texcoords
         ``(n, 2)`` float64.
     connectivity
-        0-based vertex index per face corner, int64.
+        0-based vertex index per face corner, int32.
     offsets
-        Start of each face in ``connectivity``, int64, ending at its length.
+        Start of each face in ``connectivity``, int32, ending at its length.
     corner_texcoords
-        ``vt`` index per corner, int64, -1 where the corner names none.
+        ``vt`` index per corner, int32, -1 where the corner names none.
     corner_normals
-        ``vn`` index per corner, int64, -1 where the corner names none.
+        ``vn`` index per corner, int32, -1 where the corner names none.
     events
         ``(faces before it, tokens)`` per ``g``, ``usemtl``, ``mtllib`` and
         ``o`` line.

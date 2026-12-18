@@ -1,4 +1,5 @@
 from collections import Counter
+import re
 import warnings
 
 import numpy as np
@@ -8,6 +9,7 @@ from polyxios._faces import report_flattened_faces
 from polyxios._io import (
     Source,
     is_buffer,
+    is_text_handle,
     read_bytes,
     read_text,
     source_name,
@@ -23,6 +25,8 @@ except ImportError:  # pragma: no cover - the compiled module is optional
     from polyxios.codecs import _obj_parse_fallback as parser
 
 EXTENSION: str = ".obj"
+
+_LONE_RETURN = re.compile(r"\r(?!\n)")
 
 
 def read(path: Source, *, lazy: bool = False, split_seams: bool = False) -> PolyData:
@@ -78,11 +82,13 @@ def read(path: Source, *, lazy: bool = False, split_seams: bool = False) -> Poly
         raise LazyReadError("OBJ format does not support lazy reads (ASCII only).")
 
     source = source_name(path)
-    data = (
-        read_text(path, errors="replace").encode("utf-8", "replace")
-        if is_buffer(path)
-        else read_bytes(path)
-    )
+    if is_buffer(path) and is_text_handle(path):
+        # A str stream ends a line at "\n" only, so a bare "\r" stays inside
+        # its line as the whitespace it is; the parsers end a line at it.
+        text = _LONE_RETURN.sub(" ", read_text(path))
+        data = text.encode("utf-8", "replace")
+    else:
+        data = read_bytes(path)
     (
         vertices,
         normals,
@@ -153,8 +159,8 @@ def read(path: Source, *, lazy: bool = False, split_seams: bool = False) -> Poly
 
     return PolyData(
         vertices=vertices,
-        connectivity=connectivity.astype(np.int32),
-        offsets=offsets.astype(np.int32),
+        connectivity=connectivity.astype(np.int32, copy=False),
+        offsets=offsets.astype(np.int32, copy=False),
         element_types=element_types,
         vertex_attrs=vertex_attrs,
         element_attrs=element_attrs,
@@ -472,6 +478,11 @@ def _split_corners(
     max_nrm = int(corner_normals.max())
     if max_tex < 0 and max_nrm < 0:
         return vertices, connectivity, None
+
+    # The keys below multiply indices, which overflow int32 on a large mesh.
+    connectivity = connectivity.astype(np.int64)
+    corner_texcoords = corner_texcoords.astype(np.int64)
+    corner_normals = corner_normals.astype(np.int64)
 
     # A corner is identified by (v, vt, vn). Ranking the (vt, vn) pairs first
     # bounds the combined key by len(vertices) * n_corners, which stays inside
