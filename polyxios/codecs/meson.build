@@ -4,6 +4,7 @@ py.install_sources(
     '_gltf.py',
     '_mesh.py',
     '_obj.py',
+    '_obj_parse_fallback.py',
     '_ply.py',
     '_abaqus.py',
     '_cgns.py',
@@ -75,6 +76,14 @@ py.extension_module(
 py.extension_module(
   '_lzf',
   '_lzf.pyx',
+  dependencies: py_dep,
+  install: true,
+  subdir: 'polyxios/codecs',
+)
+
+py.extension_module(
+  '_obj_parse',
+  '_obj_parse.pyx',
   dependencies: py_dep,
   install: true,
   subdir: 'polyxios/codecs',

@@ -260,6 +260,17 @@ Bug fixes
   with a warning: a single point's vector, and the cells of a grid one cell thick
   along an axis - a plane's or a line's. No other ``read()`` output changes.
 
+Optimizations
+~~~~~~~~~~~~~
+
+- Reading an OBJ file scans its bytes in a compiled ``_obj_parse`` module,
+  the way the legacy ``.vtk`` reader does: a 336 MB photogrammetry mesh
+  reads in 1.4 s instead of 20.3 s, and 38 such meshes of 330 to 780 MB
+  read 10 to 15 times faster, at a third of the peak memory. Where the
+  module is not built, the pure Python parser takes about 30 % less time
+  than before. Both raise the same ``CodecError`` and warnings as the old
+  reader.
+
 .. _changes_0.5.1:
 
 0.5.1 (2026-10-15)

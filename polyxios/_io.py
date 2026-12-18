@@ -589,7 +589,7 @@ def require_path(src: Source, *, fmt: str, reason: str, reading: bool = False) -
     return Path(os.fspath(src))  # type: ignore[arg-type]
 
 
-def _is_text_handle(handle: Any) -> bool:
+def is_text_handle(handle: Any) -> bool:
     """Say whether a handle takes and returns str rather than bytes."""
     if isinstance(handle, io.TextIOBase):
         return True
@@ -704,7 +704,7 @@ def is_gzip(src: Source) -> bool:
     bool
         True when the source opens with the gzip magic.
     """
-    if is_buffer(src) and _is_text_handle(src):
+    if is_buffer(src) and is_text_handle(src):
         return False
     return _opens_gzip(_peek(src, _GZIP_HEADER))
 
@@ -782,7 +782,7 @@ def open_read(src: Source) -> Iterator[IO[bytes]]:
                 yield fh
         return
 
-    if _is_text_handle(src):
+    if is_text_handle(src):
         raise CodecError(
             f"'{source_name(src)}' is open in text mode, and this format is "
             f"read as bytes. Open it with mode='rb'."
@@ -860,7 +860,7 @@ def open_write(dst: Source) -> Iterator[IO[bytes]]:
                 yield fh
         return
 
-    if _is_text_handle(dst):
+    if is_text_handle(dst):
         raise CodecError(
             f"'{source_name(dst)}' is open in text mode, and this format is "
             f"written as bytes. Open it with mode='wb'."
@@ -957,7 +957,7 @@ def read_text(src: Source, *, encoding: str = "utf-8", errors: str = "strict") -
     str
         The decoded contents.
     """
-    if is_buffer(src) and _is_text_handle(src):
+    if is_buffer(src) and is_text_handle(src):
         return src.read()  # type: ignore[union-attr,no-any-return]
     return read_bytes(src).decode(encoding, errors)
 
@@ -995,7 +995,7 @@ def write_text(dst: Source, text: str, *, encoding: str = "utf-8") -> None:
     encoding
         Codec name used to encode the text for a binary destination.
     """
-    if is_buffer(dst) and _is_text_handle(dst):
+    if is_buffer(dst) and is_text_handle(dst):
         dst.write(text)  # type: ignore[union-attr]
         return
     write_bytes(dst, text.encode(encoding))
@@ -1123,7 +1123,7 @@ def open_text(
     TextIO
         The handle to iterate.
     """
-    if is_buffer(src) and _is_text_handle(src):
+    if is_buffer(src) and is_text_handle(src):
         yield src
         return
 
