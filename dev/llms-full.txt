@@ -8399,13 +8399,23 @@ VTK lays out with an axis of one point left out, which the old reader dropped
 with a warning: a single point’s vector, and the cells of a grid one cell thick
 along an axis - a plane’s or a line’s. No other read() output changes.
 
+Optimizations
+
+Reading an OBJ file scans its bytes in a compiled _obj_parse module,
+the way the legacy .vtk reader does: a 336 MB photogrammetry mesh
+reads in 1.4 s instead of 20.3 s, and 38 such meshes of 330 to 780 MB
+read 10 to 15 times faster, at a third of the peak memory. Where the
+module is not built, the pure Python parser takes about 30 % less time
+than before. Both raise the same CodecError and warnings as the old
+reader.
+
 
 
 0.5.1 (2026-10-15)
 
 Bug fixes
 
-../CHANGES.rst:269: (INFO/1) Duplicate implicit target name: “bug fixes”.
+../CHANGES.rst:280: (INFO/1) Duplicate implicit target name: “bug fixes”.
 
 A binary legacy .vtk POLYDATA file whose cell sections carry no
 OFFSETS block no longer reads with an empty first cell ahead of its
@@ -8444,7 +8454,7 @@ Issues (0):
 
 New features
 
-../CHANGES.rst:310: (INFO/1) Duplicate implicit target name: “new features”.
+../CHANGES.rst:321: (INFO/1) Duplicate implicit target name: “new features”.
 
 PCD (.pcd), the Point Cloud Library’s format that PCL, ROS and
 Open3D exchange clouds in, is read and written in all three of its
@@ -8837,7 +8847,7 @@ Nastran’s.
 
 Behaviour changes
 
-../CHANGES.rst:680: (INFO/1) Duplicate implicit target name: “behaviour changes”.
+../CHANGES.rst:691: (INFO/1) Duplicate implicit target name: “behaviour changes”.
 
 Python 3.12 is the lowest version supported. 3.11 is dropped from the test
 matrix, from the wheels a release builds, and from requires-python, so
@@ -8853,7 +8863,7 @@ way out. A suite that runs with warnings as errors sees the skip now.
 
 Bug fixes
 
-../CHANGES.rst:694: (INFO/1) Duplicate implicit target name: “bug fixes”.
+../CHANGES.rst:705: (INFO/1) Duplicate implicit target name: “bug fixes”.
 
 Two SceneData (or SceneNode, or SceneMaterial) compared with
 == no longer raise when their global_attrs or extras hold
@@ -8998,7 +9008,7 @@ so the HDF5 and LAZ tests skip there.
 
 Packaging
 
-../CHANGES.rst:831: (INFO/1) Duplicate implicit target name: “packaging”.
+../CHANGES.rst:842: (INFO/1) Duplicate implicit target name: “packaging”.
 
 Python 3.15 wheels are built for a release, for Linux, macOS and
 Windows, and the distribution declares 3.15 among its classifiers.
@@ -9147,7 +9157,7 @@ released the way a release is meant to run.
 
 Bug fixes
 
-../CHANGES.rst:929: (INFO/1) Duplicate implicit target name: “bug fixes”.
+../CHANGES.rst:940: (INFO/1) Duplicate implicit target name: “bug fixes”.
 
 The step that creates the GitHub Release no longer interpolates the
 changelog into the shell script it runs. The notes are reStructuredText and
@@ -9218,7 +9228,7 @@ extension shared by several formats resolved by what the file holds.
 
 New features
 
-../CHANGES.rst:993: (INFO/1) Duplicate implicit target name: “new features”.
+../CHANGES.rst:1004: (INFO/1) Duplicate implicit target name: “new features”.
 
 read() and write() now take an open binary file object wherever
 they take a path, so a mesh round-trips through io.BytesIO, a socket
@@ -9456,7 +9466,7 @@ warning about the values it drops now names the option that keeps them.
 
 Behaviour changes
 
-../CHANGES.rst:1217: (INFO/1) Duplicate implicit target name: “behaviour changes”.
+../CHANGES.rst:1228: (INFO/1) Duplicate implicit target name: “behaviour changes”.
 
 Medit .mesh records a two-dimensional file in
 global_attrs["was_2d"] rather than keeping the file’s own number in
@@ -9494,7 +9504,7 @@ receives are the same ones. Every reader already accepted either ending.
 
 Bug fixes
 
-../CHANGES.rst:1253: (INFO/1) Duplicate implicit target name: “bug fixes”.
+../CHANGES.rst:1264: (INFO/1) Duplicate implicit target name: “bug fixes”.
 
 A legacy .vtk SCALARS header names between one and four components
 and no more. The writer spelled every tuple it had no VECTORS or
@@ -10390,6 +10400,8 @@ nothing about which of their own calls found the file.
 
 Optimizations
 
+../CHANGES.rst:2064: (INFO/1) Duplicate implicit target name: “optimizations”.
+
 A legacy .vtk write no longer builds the whole of a mesh as one string
 or one array before writing it. Every block is written in runs, so the
 bytes are the ones a single join produced while the memory a write holds
@@ -10459,7 +10471,7 @@ of a formatted write per point, which was a syscall per line.
 
 Tests
 
-../CHANGES.rst:2113: (INFO/1) Duplicate implicit target name: “tests”.
+../CHANGES.rst:2124: (INFO/1) Duplicate implicit target name: “tests”.
 
 Regression tests for the dtype a .vtr header declares against the
 bytes under it, the component count of a tensor attribute in every XML
@@ -10543,7 +10555,7 @@ documentation site.
 
 New features
 
-../CHANGES.rst:2181: (INFO/1) Duplicate implicit target name: “new features”.
+../CHANGES.rst:2192: (INFO/1) Duplicate implicit target name: “new features”.
 
 Fifteen new codecs, taking the registry from 16 to 34 recognised
 extensions:
@@ -10591,7 +10603,7 @@ a credits page generated from the git history, and a page per format.
 
 Changes
 
-../CHANGES.rst:2212: (INFO/1) Duplicate implicit target name: “changes”.
+../CHANGES.rst:2223: (INFO/1) Duplicate implicit target name: “changes”.
 
 The fetcher now resolves assets through a remote models.json catalog and
 downloads files individually, instead of pinned per-format release zips.
@@ -10606,7 +10618,7 @@ as errors.
 
 Bug fixes
 
-../CHANGES.rst:2224: (INFO/1) Duplicate implicit target name: “bug fixes”.
+../CHANGES.rst:2235: (INFO/1) Duplicate implicit target name: “bug fixes”.
 
 Fetcher: rejected zip-slip paths, non-HTTPS URLs and stale cache entries,
 added timeouts, retried dropped transfers, and stopped example --list
@@ -10712,7 +10724,7 @@ First public release of polyxios.
 
 New features
 
-../CHANGES.rst:2297: (INFO/1) Duplicate implicit target name: “new features”.
+../CHANGES.rst:2308: (INFO/1) Duplicate implicit target name: “new features”.
 
 Plugin-based codec registry via Python entry points - third-party packages
 can register mesh formats without patching polyxios.
